@@ -1,0 +1,1714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CV Studio</title>
+  <meta name="description" content="Paste a CV, pick a template, export to PDF or Word. Twelve ATS-friendly designs across six industries." />
+
+  <!-- Google Fonts: distinctive serifs + workhorse sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Cardo:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap"
+  />
+
+  <!-- Tailwind (Play CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- React 18 UMD -->
+  <script crossorigin src="https://unpkg.com/[email protected]/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/[email protected]/umd/react-dom.production.min.js"></script>
+
+  <!-- Babel Standalone for in-browser JSX -->
+  <script src="https://unpkg.com/@babel/[email protected]/babel.min.js"></script>
+
+  <!-- Mammoth (DOCX → text) -->
+  <script src="https://cdn.jsdelivr.net/npm/[email protected]/mammoth.browser.min.js"></script>
+
+  <style>
+    html, body { background: #fafaf6; }
+    body { margin: 0; }
+
+    /* Print: isolate the CV page itself and let the browser handle pagination */
+    @media print {
+      html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+      body * { visibility: hidden !important; transform: none !important; }
+      #cv-page, #cv-page * { visibility: visible !important; }
+      #cv-page {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 8.5in !important;
+        min-height: 11in !important;
+        padding: 0.75in !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+        background: #FDFCF9 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        transform: none !important;
+      }
+      @page { size: letter; margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel" data-presets="react">
+    const { useState, useRef, useEffect } = React;
+
+    // ============================================================
+    // ICONS — inline SVG replacements for lucide-react
+    // ============================================================
+    const Icon = ({ size = 16, className = '', children, ...rest }) => (
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+        aria-hidden="true"
+        {...rest}
+      >
+        {children}
+      </svg>
+    );
+    const Loader2 = (p) => <Icon {...p}><path d="M21 12a9 9 0 1 1-6.219-8.56" /></Icon>;
+    const ChevronDown = (p) => <Icon {...p}><path d="m6 9 6 6 6-6" /></Icon>;
+    const ChevronRight = (p) => <Icon {...p}><path d="m9 18 6-6-6-6" /></Icon>;
+    const Sparkles = (p) => (
+      <Icon {...p}>
+        <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+        <path d="M5 3v4" /><path d="M19 17v4" /><path d="M3 5h4" /><path d="M17 19h4" />
+      </Icon>
+    );
+    const AlertCircle = (p) => (
+      <Icon {...p}>
+        <circle cx="12" cy="12" r="10" />
+        <line x1="12" x2="12" y1="8" y2="12" />
+        <line x1="12" x2="12.01" y1="16" y2="16" />
+      </Icon>
+    );
+    const Plus = (p) => <Icon {...p}><path d="M5 12h14" /><path d="M12 5v14" /></Icon>;
+    const Trash2 = (p) => (
+      <Icon {...p}>
+        <path d="M3 6h18" />
+        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+        <line x1="10" x2="10" y1="11" y2="17" />
+        <line x1="14" x2="14" y1="11" y2="17" />
+      </Icon>
+    );
+    const Printer = (p) => (
+      <Icon {...p}>
+        <polyline points="6 9 6 2 18 2 18 9" />
+        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+        <rect width="12" height="8" x="6" y="14" />
+      </Icon>
+    );
+    const FileType2 = (p) => (
+      <Icon {...p}>
+        <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3" />
+        <polyline points="14 2 14 8 20 8" />
+        <path d="M2 13v-1h6v1" />
+        <path d="M5 12v6" />
+        <path d="M4 18h2" />
+      </Icon>
+    );
+    const Pencil = (p) => (
+      <Icon {...p}>
+        <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+        <path d="m15 5 4 4" />
+      </Icon>
+    );
+    const Palette = (p) => (
+      <Icon {...p}>
+        <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" stroke="none" />
+        <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" stroke="none" />
+        <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" stroke="none" />
+        <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" stroke="none" />
+        <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
+      </Icon>
+    );
+    const Paperclip = (p) => (
+      <Icon {...p}>
+        <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 17.93 8.8l-8.58 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+      </Icon>
+    );
+    const X = (p) => <Icon {...p}><path d="M18 6 6 18" /><path d="m6 6 12 12" /></Icon>;
+    const FileText = (p) => (
+      <Icon {...p}>
+        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="16" x2="8" y1="13" y2="13" />
+        <line x1="16" x2="8" y1="17" y2="17" />
+        <line x1="10" x2="8" y1="9" y2="9" />
+      </Icon>
+    );
+
+    // ============================================================
+    // SAMPLE CV (for "Try with sample")
+    // ============================================================
+    const SAMPLE_CV = `EMMA LARSEN
+(555) 123-4567 | [email protected] | New York, NY | linkedin.com/in/emmalarsen
+
+SUMMARY
+Multi-faceted retail executive with expertise in:
+• Building high-performing teams across 30+ store locations
+• Driving year-over-year revenue growth through operational excellence
+
+Strategic Planning - Team Leadership - P&L Management - Vendor Negotiation - Brand Development
+
+EXPERIENCE
+Director of Operations
+Meridian Retail Group, New York, NY                                          Jan 2022 - Present
+Led the operational strategy for a 30-store specialty retailer with $180M annual revenue.
+• Restructured supply chain to reduce inventory days from 92 to 61, freeing $14M in working capital
+• Recruited and developed a regional management team of 6 leaders, lowering attrition by 38%
+• Launched a cross-functional pricing initiative that lifted gross margin by 240 basis points
+
+Regional Manager
+Northstar Apparel, Boston, MA                                                Aug 2018 - Dec 2021
+• Managed 12 stores generating $42M in combined revenue
+• Implemented a new POS training program later adopted company-wide
+• Negotiated vendor terms saving $1.2M annually
+
+Store Manager
+Northstar Apparel, Cambridge, MA                                             Jun 2015 - Jul 2018
+• Grew flagship store from $3.1M to $5.4M annual revenue over three years
+• Earned regional Manager of the Year recognition in 2017
+
+EDUCATION
+MBA, Operations Management
+Wharton School, University of Pennsylvania                                                2018
+With Distinction
+
+BA, Economics
+Williams College, Williamstown, MA                                                        2012
+
+CERTIFICATIONS
+Certified Supply Chain Professional (CSCP), APICS, 2020
+Lean Six Sigma Green Belt, ASQ, 2019`;
+
+    // ============================================================
+    // COLOR + TYPOGRAPHY TOKENS
+    // ============================================================
+    const ACCENTS = {
+      navy: '#1B2B47',
+      slate: '#3B5168',
+      clay: '#A85432',
+      sage: '#6B7F5C',
+      teal: '#2A6B6E',
+      burgundy: '#6B2737',
+      charcoal: '#2D2D2D',
+      orange: '#C2511F',
+    };
+
+    const FONTS = {
+      garamond: '"EB Garamond", Garamond, "Times New Roman", Georgia, serif',
+      cardo: '"Cardo", Cambria, Georgia, serif',
+      georgia: 'Georgia, Cambria, serif',
+      inter: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      sourceSans: '"Source Sans 3", "Source Sans Pro", Calibri, system-ui, sans-serif',
+      sourceSerif: '"Source Serif 4", Georgia, serif',
+    };
+
+    // ============================================================
+    // TEMPLATE CONFIGS — 12 templates, 6 categories
+    // ============================================================
+    const TEMPLATE_CONFIG = {
+      corporate_a: {
+        category: 'corporate', label: 'The Boardroom',
+        accent: ACCENTS.navy,
+        nameFont: FONTS.garamond, bodyFont: FONTS.garamond,
+        layout: 'centered', header: 'banner', decoration: 'quarter-circle-tr',
+      },
+      corporate_b: {
+        category: 'corporate', label: 'The Partner',
+        accent: ACCENTS.navy,
+        nameFont: FONTS.garamond, bodyFont: FONTS.garamond,
+        layout: 'left', header: 'small-caps-rule', decoration: 'name-rule',
+      },
+      tech_a: {
+        category: 'tech', label: 'The Builder',
+        accent: ACCENTS.slate,
+        nameFont: FONTS.inter, bodyFont: FONTS.inter,
+        layout: 'left', header: 'small-caps-rule', decoration: 'name-rule',
+        monoSkills: true,
+      },
+      tech_b: {
+        category: 'tech', label: 'The Architect',
+        accent: ACCENTS.slate,
+        nameFont: FONTS.inter, bodyFont: FONTS.inter,
+        layout: 'centered', header: 'banner-tinted', decoration: 'quarter-circle-tr',
+        pillSkills: true,
+      },
+      creative_a: {
+        category: 'creative', label: 'The Editorial',
+        accent: ACCENTS.clay,
+        nameFont: FONTS.cardo, bodyFont: FONTS.cardo,
+        layout: 'asymmetric', header: 'italic-small-caps', decoration: 'subtle-rule',
+        italicTaglines: true, allowColorToggle: true,
+      },
+      creative_b: {
+        category: 'creative', label: 'The Studio',
+        accent: ACCENTS.clay,
+        nameFont: FONTS.cardo, bodyFont: FONTS.cardo,
+        layout: 'centered', header: 'banner-soft', decoration: null,
+        italicTaglines: true, allowColorToggle: true, generousLeading: true,
+      },
+      healthcare_a: {
+        category: 'healthcare', label: 'The Practitioner',
+        accent: ACCENTS.teal,
+        nameFont: FONTS.sourceSerif, bodyFont: FONTS.georgia,
+        layout: 'centered', header: 'banner', decoration: 'quarter-circle-tr',
+      },
+      healthcare_b: {
+        category: 'healthcare', label: 'The Educator',
+        accent: ACCENTS.teal,
+        nameFont: FONTS.sourceSerif, bodyFont: FONTS.georgia,
+        layout: 'left', header: 'small-caps-rule', decoration: 'name-rule',
+        compact: true,
+      },
+      academic_a: {
+        category: 'academic', label: 'The Scholar',
+        accent: ACCENTS.burgundy,
+        nameFont: FONTS.garamond, bodyFont: FONTS.garamond,
+        layout: 'centered', header: 'banner', decoration: 'quarter-circle-tr',
+        extraSections: true,
+      },
+      academic_b: {
+        category: 'academic', label: 'The Researcher',
+        accent: ACCENTS.burgundy,
+        nameFont: FONTS.garamond, bodyFont: FONTS.garamond,
+        layout: 'left', header: 'small-caps-rule', decoration: 'name-rule',
+        compact: true, extraSections: true,
+      },
+      trades_a: {
+        category: 'trades', label: 'The Operator',
+        accent: ACCENTS.charcoal, accent2: ACCENTS.orange,
+        nameFont: FONTS.sourceSans, bodyFont: FONTS.sourceSans,
+        layout: 'left', header: 'banner-underline', decoration: null,
+      },
+      trades_b: {
+        category: 'trades', label: 'The Foreman',
+        accent: ACCENTS.charcoal, accent2: ACCENTS.orange,
+        nameFont: FONTS.sourceSans, bodyFont: FONTS.sourceSans,
+        layout: 'centered', header: 'banner', decoration: 'quarter-circle-tr',
+        certsFirst: true,
+      },
+    };
+
+    const CATEGORIES = [
+      { id: 'corporate',  label: 'Corporate',   ids: ['corporate_a', 'corporate_b'] },
+      { id: 'tech',       label: 'Tech',        ids: ['tech_a', 'tech_b'] },
+      { id: 'creative',   label: 'Creative',    ids: ['creative_a', 'creative_b'] },
+      { id: 'healthcare', label: 'Health / Edu',ids: ['healthcare_a', 'healthcare_b'] },
+      { id: 'academic',   label: 'Academic',    ids: ['academic_a', 'academic_b'] },
+      { id: 'trades',     label: 'Trades',      ids: ['trades_a', 'trades_b'] },
+    ];
+
+    const EMPTY_DATA = {
+      name: '',
+      contact: { phone: '', email: '', location: '', linkedin: '', website: '' },
+      summary: { tagline: '', bullets: [], skills: [] },
+      experience: [],
+      education: [],
+      certifications: [],
+      projects: [],
+      awards: [],
+      publications: [],
+      presentations: [],
+      grants: [],
+      teaching: [],
+    };
+
+    // ============================================================
+    // PARSING — call the Vercel serverless proxy (/api/parse-cv)
+    // which forwards to Anthropic with the server-side API key.
+    // ============================================================
+    const PARSE_SCHEMA_PROMPT = `You are a CV parser. Extract the following structured JSON from the CV content provided (either as text below, or as an attached PDF/image). Return ONLY valid JSON, no preamble, no markdown fences.
+
+Schema:
+{
+  "name": "string",
+  "contact": {
+    "phone": "string",
+    "email": "string",
+    "location": "string (City, ST)",
+    "linkedin": "string (URL or handle)",
+    "website": "string"
+  },
+  "summary": {
+    "tagline": "string (one short italic line, e.g. 'Multi-faceted retail executive with expertise in:')",
+    "bullets": ["string"],
+    "skills": ["string"]
+  },
+  "experience": [{
+    "title": "string",
+    "company": "string",
+    "location": "string",
+    "start": "string (e.g. 'Jan 2022')",
+    "end": "string ('Present' or end date)",
+    "summary": "string (optional paragraph)",
+    "bullets": ["string"]
+  }],
+  "education": [{
+    "degree": "string",
+    "school": "string",
+    "location": "string",
+    "date": "string",
+    "honors": "string (optional)"
+  }],
+  "certifications": [{ "name": "string", "org": "string", "date": "string" }],
+  "projects": [{ "name": "string", "description": "string", "bullets": ["string"] }],
+  "awards": ["string"]
+}
+
+If a field is missing, use empty string or empty array. Do not invent content.`;
+
+    function mergeWithDefaults(parsed) {
+      return {
+        ...EMPTY_DATA,
+        ...parsed,
+        contact: { ...EMPTY_DATA.contact, ...(parsed.contact || {}) },
+        summary: {
+          ...EMPTY_DATA.summary,
+          ...(parsed.summary || {}),
+          bullets: parsed.summary?.bullets || [],
+          skills: parsed.summary?.skills || [],
+        },
+        experience: (parsed.experience || []).map((e) => ({
+          title: '', company: '', location: '', start: '', end: '', summary: '',
+          ...e, bullets: e.bullets || [],
+        })),
+        education: (parsed.education || []).map((e) => ({
+          degree: '', school: '', location: '', date: '', honors: '', ...e,
+        })),
+        certifications: parsed.certifications || [],
+        projects: (parsed.projects || []).map((p) => ({
+          name: '', description: '',
+          ...p, bullets: p.bullets || [],
+        })),
+        awards: parsed.awards || [],
+        publications: parsed.publications || [],
+        presentations: parsed.presentations || [],
+        grants: parsed.grants || [],
+        teaching: parsed.teaching || [],
+      };
+    }
+
+    async function callParser(messageContent) {
+      const response = await fetch('/api/parse-cv', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 2000,
+          messages: [{ role: 'user', content: messageContent }],
+        }),
+      });
+
+      if (!response.ok) {
+        // Try to surface the upstream error message if there is one
+        let detail = '';
+        try {
+          const errJson = await response.json();
+          detail = errJson.error?.message || errJson.error || errJson.detail || '';
+        } catch (_) {}
+        throw new Error(`Parser error ${response.status}${detail ? `: ${detail}` : ''}`);
+      }
+
+      const data = await response.json();
+      const text = data.content
+        .map((b) => (b.type === 'text' ? b.text : ''))
+        .filter(Boolean)
+        .join('\n')
+        .trim()
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/```\s*$/i, '');
+
+      const parsed = JSON.parse(text);
+      return mergeWithDefaults(parsed);
+    }
+
+    async function parseCV(rawText) {
+      return callParser(`${PARSE_SCHEMA_PROMPT}\n\nCV text:\n${rawText}`);
+    }
+
+    async function parseCVFromPDF(base64) {
+      return callParser([
+        { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: base64 } },
+        { type: 'text', text: `${PARSE_SCHEMA_PROMPT}\n\nExtract from the attached PDF.` },
+      ]);
+    }
+
+    async function parseCVFromImage(base64, mediaType) {
+      return callParser([
+        { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
+        { type: 'text', text: `${PARSE_SCHEMA_PROMPT}\n\nExtract from the attached image of a CV.` },
+      ]);
+    }
+
+    // ============================================================
+    // PREVIEW COMPONENT
+    // ============================================================
+    function CVPreview({ data, templateId, creativeColor }) {
+      const config = TEMPLATE_CONFIG[templateId];
+      const accent = config.allowColorToggle && creativeColor === 'sage'
+        ? ACCENTS.sage
+        : config.accent;
+
+      const contactBits = [
+        data.contact.phone,
+        data.contact.email,
+        data.contact.location,
+        data.contact.linkedin,
+        data.contact.website,
+      ].filter(Boolean);
+
+      // ---------- HEADER ----------
+      const renderHeader = () => {
+        if (config.layout === 'centered') {
+          return (
+            <div style={{ textAlign: 'center', marginBottom: '0.5in', position: 'relative' }}>
+              <h1 style={{
+                fontFamily: config.nameFont,
+                fontSize: '30pt',
+                letterSpacing: '0.3em',
+                textTransform: 'uppercase',
+                fontWeight: 500,
+                margin: '0 0 0.35em 0',
+                color: '#111',
+                paddingLeft: '0.3em',
+              }}>{data.name || 'YOUR NAME'}</h1>
+              <div style={{ fontSize: '9.5pt', color: '#444', letterSpacing: '0.02em' }}>
+                {contactBits.join('  |  ')}
+              </div>
+            </div>
+          );
+        }
+        if (config.layout === 'asymmetric') {
+          return (
+            <div style={{
+              display: 'flex',
+              alignItems: 'flex-end',
+              justifyContent: 'space-between',
+              marginBottom: '0.45in',
+              paddingBottom: '10px',
+              borderBottom: `0.75px solid ${accent}`,
+            }}>
+              <h1 style={{
+                fontFamily: config.nameFont,
+                fontSize: '26pt',
+                letterSpacing: '0.12em',
+                textTransform: 'uppercase',
+                fontWeight: 500,
+                margin: 0,
+                color: '#111',
+              }}>{data.name || 'YOUR NAME'}</h1>
+              <div style={{ fontSize: '9pt', color: '#444', textAlign: 'right', lineHeight: 1.5 }}>
+                {data.contact.email && <div>{data.contact.email}</div>}
+                {data.contact.phone && <div>{data.contact.phone}</div>}
+                {data.contact.location && <div>{data.contact.location}</div>}
+                {data.contact.linkedin && <div>{data.contact.linkedin}</div>}
+              </div>
+            </div>
+          );
+        }
+        // left
+        return (
+          <div style={{ marginBottom: '0.4in' }}>
+            <h1 style={{
+              fontFamily: config.nameFont,
+              fontSize: '26pt',
+              letterSpacing: '0.15em',
+              textTransform: 'uppercase',
+              fontWeight: 600,
+              margin: '0 0 0.25em 0',
+              color: '#111',
+            }}>{data.name || 'YOUR NAME'}</h1>
+            {config.decoration === 'name-rule' && (
+              <div style={{ height: '1.5px', background: accent, width: '64px', marginBottom: '0.55em' }} />
+            )}
+            <div style={{ fontSize: '9.5pt', color: '#444' }}>
+              {contactBits.join('  |  ')}
+            </div>
+          </div>
+        );
+      };
+
+      // ---------- SECTION HEADER ----------
+      const SectionHeader = ({ children }) => {
+        const text = String(children).toUpperCase();
+        switch (config.header) {
+          case 'banner':
+            return (
+              <div style={{
+                background: '#E8E8E8',
+                padding: '5px 14px',
+                textAlign: 'center',
+                letterSpacing: '0.3em',
+                textTransform: 'uppercase',
+                fontSize: '10.5pt',
+                fontWeight: 600,
+                margin: '1.1em 0 0.6em',
+                color: '#1a1a1a',
+                fontFamily: config.bodyFont,
+              }}>{text}</div>
+            );
+          case 'banner-tinted':
+            return (
+              <div style={{
+                background: accent + '22',
+                padding: '5px 14px',
+                textAlign: 'center',
+                letterSpacing: '0.28em',
+                textTransform: 'uppercase',
+                fontSize: '10pt',
+                fontWeight: 600,
+                margin: '1.1em 0 0.6em',
+                color: accent,
+                fontFamily: config.bodyFont,
+              }}>{text}</div>
+            );
+          case 'banner-soft':
+            return (
+              <div style={{
+                background: accent + '18',
+                padding: '6px 14px',
+                textAlign: 'center',
+                letterSpacing: '0.3em',
+                textTransform: 'uppercase',
+                fontSize: '10.5pt',
+                fontWeight: 500,
+                margin: '1.1em 0 0.6em',
+                color: accent,
+                fontFamily: config.bodyFont,
+              }}>{text}</div>
+            );
+          case 'banner-underline':
+            return (
+              <div style={{ margin: '1.1em 0 0.6em' }}>
+                <div style={{
+                  background: config.accent,
+                  color: '#fff',
+                  padding: '4px 14px',
+                  letterSpacing: '0.25em',
+                  textTransform: 'uppercase',
+                  fontSize: '10pt',
+                  fontWeight: 700,
+                  fontFamily: config.bodyFont,
+                }}>{text}</div>
+                <div style={{ height: '2px', background: config.accent2 || accent }} />
+              </div>
+            );
+          case 'small-caps-rule':
+            return (
+              <div style={{ margin: '1.2em 0 0.55em' }}>
+                <div style={{
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.25em',
+                  fontSize: '9.5pt',
+                  fontWeight: 700,
+                  color: accent,
+                  marginBottom: '4px',
+                  fontFamily: config.bodyFont,
+                }}>{text}</div>
+                <div style={{ height: '0.5px', background: '#bdbdbd' }} />
+              </div>
+            );
+          case 'italic-small-caps':
+            return (
+              <div style={{ margin: '1.2em 0 0.55em' }}>
+                <div style={{
+                  fontStyle: 'italic',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.22em',
+                  fontSize: '10pt',
+                  fontWeight: 500,
+                  color: accent,
+                  fontFamily: config.bodyFont,
+                }}>{text}</div>
+                <div style={{ height: '0.5px', background: accent, width: '44px', marginTop: '3px' }} />
+              </div>
+            );
+          default:
+            return <div>{text}</div>;
+        }
+      };
+
+      // ---------- DECORATION ----------
+      const renderDecoration = () => {
+        if (config.decoration === 'quarter-circle-tr') {
+          return (
+            <div style={{
+              position: 'absolute',
+              top: 0,
+              right: 0,
+              width: '0.7in',
+              height: '0.7in',
+              background: accent,
+              borderBottomLeftRadius: '0.7in',
+              pointerEvents: 'none',
+            }} aria-hidden="true" />
+          );
+        }
+        return null;
+      };
+
+      // ---------- SECTION RENDERERS ----------
+      const renderSummary = () => {
+        const has = data.summary.tagline || data.summary.bullets.length || data.summary.skills.length;
+        if (!has) return null;
+        return (
+          <section>
+            <SectionHeader>Summary</SectionHeader>
+            {data.summary.bullets.length > 0 && (
+              <ul style={{ paddingLeft: '1.2em', margin: '0 0 0.5em', listStyleType: 'disc' }}>
+                {data.summary.bullets.map((b, i) => (
+                  <li key={i} style={{ marginBottom: '0.2em' }}>{b}</li>
+                ))}
+              </ul>
+            )}
+            {data.summary.tagline && (
+              <p style={{
+                fontStyle: 'italic',
+                textAlign: config.layout === 'centered' ? 'center' : 'left',
+                margin: '0 0 0.5em',
+                color: '#333',
+              }}>{data.summary.tagline}</p>
+            )}
+            {data.summary.skills.length > 0 && (
+              <p style={{
+                textAlign: config.layout === 'centered' ? 'center' : 'left',
+                fontSize: '10pt',
+                margin: 0,
+                fontFamily: config.monoSkills ? '"JetBrains Mono", "SF Mono", Menlo, monospace' : config.bodyFont,
+                ...(config.monoSkills && { letterSpacing: '0.02em', fontSize: '9pt' }),
+              }}>
+                {config.pillSkills ? (
+                  <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'center' }}>
+                    {data.summary.skills.map((s, i) => (
+                      <span key={i} style={{
+                        border: `0.75px solid ${accent}`,
+                        color: accent,
+                        padding: '1px 8px',
+                        borderRadius: '999px',
+                        fontSize: '8.5pt',
+                      }}>{s}</span>
+                    ))}
+                  </span>
+                ) : data.summary.skills.join('  —  ')}
+              </p>
+            )}
+          </section>
+        );
+      };
+
+      const renderExperience = () => {
+        if (!data.experience.length) return null;
+        return (
+          <section>
+            <SectionHeader>Experience</SectionHeader>
+            {data.experience.map((e, i) => (
+              <div key={i} style={{ marginBottom: config.compact ? '0.5em' : '0.8em' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '1em' }}>
+                  <div style={{ fontWeight: 700, fontSize: '10.5pt' }}>{e.title}</div>
+                  <div style={{ fontSize: '9.5pt', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: '#333' }}>
+                    {[e.start, e.end].filter(Boolean).join(' – ')}
+                  </div>
+                </div>
+                <div style={{
+                  fontStyle: config.italicTaglines ? 'italic' : 'italic',
+                  fontSize: '10pt',
+                  color: '#333',
+                  marginBottom: '0.25em',
+                }}>
+                  {[e.company, e.location].filter(Boolean).join(', ')}
+                </div>
+                {e.summary && <p style={{ margin: '0 0 0.3em', color: '#222' }}>{e.summary}</p>}
+                {e.bullets.length > 0 && (
+                  <ul style={{ paddingLeft: '1.2em', margin: 0, listStyleType: 'disc' }}>
+                    {e.bullets.map((b, j) => (
+                      <li key={j} style={{ marginBottom: '0.18em' }}>{b}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </section>
+        );
+      };
+
+      const renderEducation = () => {
+        if (!data.education.length) return null;
+        return (
+          <section>
+            <SectionHeader>Education</SectionHeader>
+            {data.education.map((e, i) => (
+              <div key={i} style={{ marginBottom: '0.45em' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '1em' }}>
+                  <div style={{ fontWeight: 600 }}>{e.degree}</div>
+                  <div style={{ fontSize: '9.5pt', color: '#333', whiteSpace: 'nowrap' }}>{e.date}</div>
+                </div>
+                <div style={{ fontStyle: 'italic', fontSize: '10pt', color: '#333' }}>
+                  {[e.school, e.location].filter(Boolean).join(', ')}
+                </div>
+                {e.honors && <div style={{ fontStyle: 'italic', fontSize: '9.5pt', color: '#555' }}>{e.honors}</div>}
+              </div>
+            ))}
+          </section>
+        );
+      };
+
+      const renderCertifications = () => {
+        if (!data.certifications.length) return null;
+        return (
+          <section>
+            <SectionHeader>Certifications</SectionHeader>
+            {data.certifications.map((c, i) => (
+              <div key={i} style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: '1em',
+                marginBottom: '0.25em',
+                alignItems: 'baseline',
+              }}>
+                <div>
+                  <strong>{c.name}</strong>{c.org ? `, ${c.org}` : ''}
+                </div>
+                <div style={{ fontSize: '9.5pt', color: '#333', whiteSpace: 'nowrap' }}>{c.date}</div>
+              </div>
+            ))}
+          </section>
+        );
+      };
+
+      const renderProjects = () => {
+        if (!data.projects.length) return null;
+        return (
+          <section>
+            <SectionHeader>Projects</SectionHeader>
+            {data.projects.map((p, i) => (
+              <div key={i} style={{ marginBottom: '0.5em' }}>
+                <div style={{ fontWeight: 600 }}>{p.name}</div>
+                {p.description && <div style={{ fontStyle: 'italic', fontSize: '10pt' }}>{p.description}</div>}
+                {p.bullets?.length > 0 && (
+                  <ul style={{ paddingLeft: '1.2em', margin: '0.15em 0 0', listStyleType: 'disc' }}>
+                    {p.bullets.map((b, j) => <li key={j} style={{ marginBottom: '0.15em' }}>{b}</li>)}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </section>
+        );
+      };
+
+      const renderSimpleList = (heading, items) => {
+        if (!items || !items.length) return null;
+        return (
+          <section>
+            <SectionHeader>{heading}</SectionHeader>
+            <ul style={{ paddingLeft: '1.2em', margin: 0, listStyleType: 'disc' }}>
+              {items.map((it, i) => (
+                <li key={i} style={{ marginBottom: '0.2em' }}>
+                  {typeof it === 'string' ? it : (it.text || JSON.stringify(it))}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      };
+
+      // Ordering: certsFirst variant puts certs above experience
+      const sections = [];
+      sections.push(renderSummary());
+      if (config.certsFirst) {
+        sections.push(renderCertifications());
+        sections.push(renderExperience());
+      } else {
+        sections.push(renderExperience());
+      }
+      sections.push(renderEducation());
+      if (!config.certsFirst) sections.push(renderCertifications());
+      sections.push(renderProjects());
+      if (config.extraSections) {
+        sections.push(renderSimpleList('Publications', data.publications));
+        sections.push(renderSimpleList('Presentations', data.presentations));
+        sections.push(renderSimpleList('Grants', data.grants));
+        sections.push(renderSimpleList('Teaching', data.teaching));
+      }
+      sections.push(renderSimpleList('Awards', data.awards));
+
+      return (
+        <div
+          id="cv-page"
+          style={{
+            fontFamily: config.bodyFont,
+            fontSize: '10.5pt',
+            lineHeight: config.generousLeading ? 1.55 : 1.42,
+            color: '#1a1a1a',
+            position: 'relative',
+            width: '8.5in',
+            minHeight: '11in',
+            padding: '0.75in',
+            background: '#FDFCF9',
+            boxSizing: 'border-box',
+          }}
+        >
+          {renderDecoration()}
+          {renderHeader()}
+          {sections.map((s, i) => s ? <React.Fragment key={i}>{s}</React.Fragment> : null)}
+        </div>
+      );
+    }
+
+    // ============================================================
+    // EDIT PANEL — inline editing of parsed fields
+    // ============================================================
+    function getByPath(obj, path) {
+      return path.split('.').reduce((o, k) => o?.[isNaN(k) ? k : parseInt(k, 10)], obj);
+    }
+
+    function setByPath(data, path, value) {
+      const next = structuredClone(data);
+      const keys = path.split('.');
+      let cursor = next;
+      for (let i = 0; i < keys.length - 1; i++) {
+        const k = keys[i];
+        cursor = isNaN(k) ? cursor[k] : cursor[parseInt(k, 10)];
+      }
+      const last = keys[keys.length - 1];
+      if (isNaN(last)) cursor[last] = value;
+      else cursor[parseInt(last, 10)] = value;
+      return next;
+    }
+
+    function Field({ label, path, multiline, placeholder, data, setData }) {
+      const value = getByPath(data, path) ?? '';
+      const onChange = (e) => setData(setByPath(data, path, e.target.value));
+      return (
+        <label className="block mb-2">
+          <span className="text-[11px] uppercase tracking-wider text-stone-500 font-medium">{label}</span>
+          {multiline ? (
+            <textarea
+              value={value}
+              onChange={onChange}
+              placeholder={placeholder}
+              rows={2}
+              className="w-full mt-0.5 px-2 py-1.5 text-sm border border-stone-200 rounded bg-white focus:outline-none focus:border-stone-500 transition-colors font-sans"
+            />
+          ) : (
+            <input
+              value={value}
+              onChange={onChange}
+              placeholder={placeholder}
+              className="w-full mt-0.5 px-2 py-1.5 text-sm border border-stone-200 rounded bg-white focus:outline-none focus:border-stone-500 transition-colors font-sans"
+            />
+          )}
+        </label>
+      );
+    }
+
+    function SectionHead({ id, title, count, open, onToggle }) {
+      return (
+        <button
+          onClick={onToggle}
+          className="w-full flex items-center justify-between py-2 px-3 bg-stone-100 hover:bg-stone-200 transition-colors rounded mb-2 text-left"
+        >
+          <span className="text-sm font-semibold tracking-wide uppercase text-stone-700">
+            {title} {count != null && <span className="text-stone-400 normal-case font-normal">({count})</span>}
+          </span>
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        </button>
+      );
+    }
+
+    function ArrayEditor({ path, label, placeholder, data, setData }) {
+      const arr = getByPath(data, path) ?? [];
+      const add = () => {
+        const next = structuredClone(data);
+        const target = getByPath(next, path);
+        target.push('');
+        setData(next);
+      };
+      const remove = (i) => {
+        const next = structuredClone(data);
+        const target = getByPath(next, path);
+        target.splice(i, 1);
+        setData(next);
+      };
+      return (
+        <div className="mb-2">
+          <div className="flex justify-between items-center mb-1">
+            <span className="text-[11px] uppercase tracking-wider text-stone-500 font-medium">{label}</span>
+            <button onClick={add} className="text-stone-500 hover:text-stone-900 transition-colors">
+              <Plus size={14} />
+            </button>
+          </div>
+          {arr.map((v, i) => (
+            <div key={i} className="flex gap-1 mb-1">
+              <input
+                value={v}
+                onChange={(e) => setData(setByPath(data, `${path}.${i}`, e.target.value))}
+                placeholder={placeholder}
+                className="flex-1 px-2 py-1 text-sm border border-stone-200 rounded bg-white focus:outline-none focus:border-stone-500 font-sans"
+              />
+              <button onClick={() => remove(i)} className="px-1.5 text-stone-400 hover:text-red-600 transition-colors">
+                <Trash2 size={13} />
+              </button>
+            </div>
+          ))}
+          {arr.length === 0 && (
+            <button onClick={add} className="text-xs text-stone-400 hover:text-stone-700 transition-colors">
+              + add {label.toLowerCase()}
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    function EditPanel({ data, setData }) {
+      const [openSections, setOpenSections] = useState({
+        contact: true, summary: true, experience: true, education: true,
+        certifications: false, projects: false, awards: false, academic: false,
+      });
+      const toggle = (k) => setOpenSections((s) => ({ ...s, [k]: !s[k] }));
+
+      const addItem = (path, template) => {
+        const next = structuredClone(data);
+        next[path].push(template);
+        setData(next);
+      };
+      const removeItem = (path, idx) => {
+        const next = structuredClone(data);
+        next[path].splice(idx, 1);
+        setData(next);
+      };
+
+      const FProps = { data, setData };
+
+      return (
+        <div className="text-stone-900 font-sans">
+          <div className="mb-3">
+            <Field {...FProps} label="Full name" path="name" placeholder="Your name" />
+          </div>
+
+          <SectionHead id="contact" title="Contact" open={openSections.contact} onToggle={() => toggle('contact')} />
+          {openSections.contact && (
+            <div className="px-1 mb-3">
+              <Field {...FProps} label="Phone" path="contact.phone" />
+              <Field {...FProps} label="Email" path="contact.email" />
+              <Field {...FProps} label="Location" path="contact.location" />
+              <Field {...FProps} label="LinkedIn" path="contact.linkedin" />
+              <Field {...FProps} label="Website" path="contact.website" />
+            </div>
+          )}
+
+          <SectionHead id="summary" title="Summary" open={openSections.summary} onToggle={() => toggle('summary')} />
+          {openSections.summary && (
+            <div className="px-1 mb-3">
+              <Field {...FProps} label="Tagline" path="summary.tagline" placeholder="Italic intro line" multiline />
+              <ArrayEditor {...FProps} path="summary.bullets" label="Summary bullets" placeholder="• key strength" />
+              <ArrayEditor {...FProps} path="summary.skills" label="Skills" placeholder="Skill" />
+            </div>
+          )}
+
+          <SectionHead id="experience" title="Experience" count={data.experience.length} open={openSections.experience} onToggle={() => toggle('experience')} />
+          {openSections.experience && (
+            <div className="px-1 mb-3">
+              {data.experience.map((e, i) => (
+                <div key={i} className="border border-stone-200 rounded p-2 mb-2 bg-stone-50">
+                  <div className="flex justify-between items-start mb-1">
+                    <span className="text-[10px] uppercase tracking-wider text-stone-400 font-semibold">Role #{i + 1}</span>
+                    <button onClick={() => removeItem('experience', i)} className="text-stone-400 hover:text-red-600">
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                  <Field {...FProps} label="Title" path={`experience.${i}.title`} />
+                  <Field {...FProps} label="Company" path={`experience.${i}.company`} />
+                  <Field {...FProps} label="Location" path={`experience.${i}.location`} />
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field {...FProps} label="Start" path={`experience.${i}.start`} />
+                    <Field {...FProps} label="End" path={`experience.${i}.end`} />
+                  </div>
+                  <Field {...FProps} label="Summary" path={`experience.${i}.summary`} multiline />
+                  <ArrayEditor {...FProps} path={`experience.${i}.bullets`} label="Bullets" />
+                </div>
+              ))}
+              <button
+                onClick={() => addItem('experience', { title: '', company: '', location: '', start: '', end: '', summary: '', bullets: [] })}
+                className="text-xs text-stone-600 hover:text-stone-900 transition-colors flex items-center gap-1"
+              >
+                <Plus size={12} /> Add experience
+              </button>
+            </div>
+          )}
+
+          <SectionHead id="education" title="Education" count={data.education.length} open={openSections.education} onToggle={() => toggle('education')} />
+          {openSections.education && (
+            <div className="px-1 mb-3">
+              {data.education.map((e, i) => (
+                <div key={i} className="border border-stone-200 rounded p-2 mb-2 bg-stone-50">
+                  <div className="flex justify-between items-start mb-1">
+                    <span className="text-[10px] uppercase tracking-wider text-stone-400 font-semibold">Entry #{i + 1}</span>
+                    <button onClick={() => removeItem('education', i)} className="text-stone-400 hover:text-red-600">
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                  <Field {...FProps} label="Degree / Program" path={`education.${i}.degree`} />
+                  <Field {...FProps} label="School" path={`education.${i}.school`} />
+                  <Field {...FProps} label="Location" path={`education.${i}.location`} />
+                  <Field {...FProps} label="Date" path={`education.${i}.date`} />
+                  <Field {...FProps} label="Honors" path={`education.${i}.honors`} />
+                </div>
+              ))}
+              <button
+                onClick={() => addItem('education', { degree: '', school: '', location: '', date: '', honors: '' })}
+                className="text-xs text-stone-600 hover:text-stone-900 transition-colors flex items-center gap-1"
+              >
+                <Plus size={12} /> Add education
+              </button>
+            </div>
+          )}
+
+          <SectionHead id="certifications" title="Certifications" count={data.certifications.length} open={openSections.certifications} onToggle={() => toggle('certifications')} />
+          {openSections.certifications && (
+            <div className="px-1 mb-3">
+              {data.certifications.map((c, i) => (
+                <div key={i} className="border border-stone-200 rounded p-2 mb-2 bg-stone-50">
+                  <div className="flex justify-between items-start mb-1">
+                    <span className="text-[10px] uppercase tracking-wider text-stone-400 font-semibold">Cert #{i + 1}</span>
+                    <button onClick={() => removeItem('certifications', i)} className="text-stone-400 hover:text-red-600">
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                  <Field {...FProps} label="Name" path={`certifications.${i}.name`} />
+                  <Field {...FProps} label="Organization" path={`certifications.${i}.org`} />
+                  <Field {...FProps} label="Date" path={`certifications.${i}.date`} />
+                </div>
+              ))}
+              <button
+                onClick={() => addItem('certifications', { name: '', org: '', date: '' })}
+                className="text-xs text-stone-600 hover:text-stone-900 transition-colors flex items-center gap-1"
+              >
+                <Plus size={12} /> Add certification
+              </button>
+            </div>
+          )}
+
+          <SectionHead id="projects" title="Projects" count={data.projects.length} open={openSections.projects} onToggle={() => toggle('projects')} />
+          {openSections.projects && (
+            <div className="px-1 mb-3">
+              {data.projects.map((p, i) => (
+                <div key={i} className="border border-stone-200 rounded p-2 mb-2 bg-stone-50">
+                  <div className="flex justify-between items-start mb-1">
+                    <span className="text-[10px] uppercase tracking-wider text-stone-400 font-semibold">Project #{i + 1}</span>
+                    <button onClick={() => removeItem('projects', i)} className="text-stone-400 hover:text-red-600">
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                  <Field {...FProps} label="Name" path={`projects.${i}.name`} />
+                  <Field {...FProps} label="Description" path={`projects.${i}.description`} multiline />
+                  <ArrayEditor {...FProps} path={`projects.${i}.bullets`} label="Bullets" />
+                </div>
+              ))}
+              <button
+                onClick={() => addItem('projects', { name: '', description: '', bullets: [] })}
+                className="text-xs text-stone-600 hover:text-stone-900 transition-colors flex items-center gap-1"
+              >
+                <Plus size={12} /> Add project
+              </button>
+            </div>
+          )}
+
+          <SectionHead id="awards" title="Awards" count={data.awards.length} open={openSections.awards} onToggle={() => toggle('awards')} />
+          {openSections.awards && (
+            <div className="px-1 mb-3">
+              <ArrayEditor {...FProps} path="awards" label="Awards" placeholder="Award" />
+            </div>
+          )}
+
+          <SectionHead id="academic" title="Academic (Publications · Grants · Teaching)" open={openSections.academic} onToggle={() => toggle('academic')} />
+          {openSections.academic && (
+            <div className="px-1 mb-3">
+              <ArrayEditor {...FProps} path="publications" label="Publications" />
+              <ArrayEditor {...FProps} path="presentations" label="Presentations" />
+              <ArrayEditor {...FProps} path="grants" label="Grants" />
+              <ArrayEditor {...FProps} path="teaching" label="Teaching" />
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // ============================================================
+    // EXPORT — Word (HTML-with-Word-XML, opens cleanly in Word)
+    // ============================================================
+    function buildWordHTML(data, templateId, creativeColor) {
+      const config = TEMPLATE_CONFIG[templateId];
+      const accent = config.allowColorToggle && creativeColor === 'sage' ? ACCENTS.sage : config.accent;
+      const fontFam = config.bodyFont.split(',')[0].replace(/["']/g, '').trim();
+      const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const contactBits = [data.contact.phone, data.contact.email, data.contact.location, data.contact.linkedin, data.contact.website].filter(Boolean);
+
+      const sectionHeaderHtml = (title) => {
+        if (config.header === 'banner' || config.header === 'banner-tinted' || config.header === 'banner-soft') {
+          const bg = config.header === 'banner' ? '#E8E8E8' : accent + '22';
+          const fg = config.header === 'banner' ? '#1a1a1a' : accent;
+          return `<p style="background:${bg};color:${fg};text-align:center;letter-spacing:6px;text-transform:uppercase;font-weight:600;font-size:11pt;padding:4pt 8pt;margin:14pt 0 6pt 0;">${esc(title)}</p>`;
+        }
+        if (config.header === 'banner-underline') {
+          return `<p style="background:${config.accent};color:#fff;letter-spacing:5px;text-transform:uppercase;font-weight:700;font-size:11pt;padding:3pt 8pt;margin:14pt 0 0 0;">${esc(title)}</p><div style="border-bottom:2pt solid ${config.accent2 || accent};margin-bottom:6pt;"></div>`;
+        }
+        if (config.header === 'small-caps-rule') {
+          return `<p style="color:${accent};text-transform:uppercase;letter-spacing:5px;font-size:10pt;font-weight:700;margin:14pt 0 0 0;">${esc(title)}</p><div style="border-bottom:0.5pt solid #bdbdbd;margin-bottom:6pt;"></div>`;
+        }
+        if (config.header === 'italic-small-caps') {
+          return `<p style="color:${accent};font-style:italic;text-transform:uppercase;letter-spacing:4px;font-size:10pt;margin:14pt 0 2pt 0;">${esc(title)}</p><div style="border-bottom:0.5pt solid ${accent};width:44pt;margin-bottom:6pt;"></div>`;
+        }
+        return `<p style="font-weight:700;text-transform:uppercase;margin-top:14pt;">${esc(title)}</p>`;
+      };
+
+      const headerHtml = (() => {
+        if (config.layout === 'centered') {
+          return `
+            <div style="text-align:center;margin-bottom:14pt;">
+              <h1 style="font-size:26pt;letter-spacing:9pt;text-transform:uppercase;font-weight:500;margin:0 0 4pt 0;padding-left:9pt;">${esc(data.name)}</h1>
+              <div style="font-size:9.5pt;color:#444;">${esc(contactBits.join('  |  '))}</div>
+            </div>`;
+        }
+        if (config.layout === 'asymmetric') {
+          return `
+            <table width="100%" style="border-bottom:0.75pt solid ${accent};margin-bottom:14pt;"><tr>
+              <td style="vertical-align:bottom;padding-bottom:6pt;"><h1 style="font-size:22pt;letter-spacing:3pt;text-transform:uppercase;font-weight:500;margin:0;">${esc(data.name)}</h1></td>
+              <td style="vertical-align:bottom;text-align:right;font-size:9pt;color:#444;padding-bottom:6pt;">
+                ${data.contact.email ? esc(data.contact.email) + '<br/>' : ''}
+                ${data.contact.phone ? esc(data.contact.phone) + '<br/>' : ''}
+                ${data.contact.location ? esc(data.contact.location) + '<br/>' : ''}
+                ${data.contact.linkedin ? esc(data.contact.linkedin) : ''}
+              </td>
+            </tr></table>`;
+        }
+        return `
+          <div style="margin-bottom:12pt;">
+            <h1 style="font-size:22pt;letter-spacing:4pt;text-transform:uppercase;font-weight:600;margin:0 0 4pt 0;">${esc(data.name)}</h1>
+            ${config.decoration === 'name-rule' ? `<div style="border-bottom:1.5pt solid ${accent};width:50pt;margin-bottom:6pt;"></div>` : ''}
+            <div style="font-size:9.5pt;color:#444;">${esc(contactBits.join('  |  '))}</div>
+          </div>`;
+      })();
+
+      const summaryHtml = (() => {
+        const has = data.summary.tagline || data.summary.bullets.length || data.summary.skills.length;
+        if (!has) return '';
+        let out = sectionHeaderHtml('Summary');
+        if (data.summary.bullets.length) {
+          out += '<ul style="margin:0 0 6pt 18pt;">' + data.summary.bullets.map(b => `<li>${esc(b)}</li>`).join('') + '</ul>';
+        }
+        if (data.summary.tagline) {
+          out += `<p style="font-style:italic;text-align:${config.layout === 'centered' ? 'center' : 'left'};color:#333;margin:0 0 6pt 0;">${esc(data.summary.tagline)}</p>`;
+        }
+        if (data.summary.skills.length) {
+          out += `<p style="text-align:${config.layout === 'centered' ? 'center' : 'left'};font-size:10pt;margin:0;">${esc(data.summary.skills.join('  —  '))}</p>`;
+        }
+        return out;
+      })();
+
+      const expHtml = data.experience.length ? sectionHeaderHtml('Experience') + data.experience.map(e => `
+        <div style="margin-bottom:8pt;">
+          <table width="100%"><tr>
+            <td style="font-weight:700;font-size:10.5pt;">${esc(e.title)}</td>
+            <td style="text-align:right;font-size:9.5pt;color:#333;white-space:nowrap;">${esc([e.start, e.end].filter(Boolean).join(' – '))}</td>
+          </tr></table>
+          <div style="font-style:italic;font-size:10pt;color:#333;margin-bottom:3pt;">${esc([e.company, e.location].filter(Boolean).join(', '))}</div>
+          ${e.summary ? `<p style="margin:0 0 3pt 0;">${esc(e.summary)}</p>` : ''}
+          ${e.bullets.length ? '<ul style="margin:0 0 0 18pt;">' + e.bullets.map(b => `<li>${esc(b)}</li>`).join('') + '</ul>' : ''}
+        </div>`).join('') : '';
+
+      const eduHtml = data.education.length ? sectionHeaderHtml('Education') + data.education.map(e => `
+        <div style="margin-bottom:5pt;">
+          <table width="100%"><tr>
+            <td style="font-weight:600;">${esc(e.degree)}</td>
+            <td style="text-align:right;font-size:9.5pt;color:#333;white-space:nowrap;">${esc(e.date)}</td>
+          </tr></table>
+          <div style="font-style:italic;font-size:10pt;color:#333;">${esc([e.school, e.location].filter(Boolean).join(', '))}</div>
+          ${e.honors ? `<div style="font-style:italic;font-size:9.5pt;color:#555;">${esc(e.honors)}</div>` : ''}
+        </div>`).join('') : '';
+
+      const certHtml = data.certifications.length ? sectionHeaderHtml('Certifications') + data.certifications.map(c => `
+        <table width="100%" style="margin-bottom:3pt;"><tr>
+          <td><strong>${esc(c.name)}</strong>${c.org ? ', ' + esc(c.org) : ''}</td>
+          <td style="text-align:right;font-size:9.5pt;white-space:nowrap;">${esc(c.date)}</td>
+        </tr></table>`).join('') : '';
+
+      const projHtml = data.projects.length ? sectionHeaderHtml('Projects') + data.projects.map(p => `
+        <div style="margin-bottom:5pt;">
+          <div style="font-weight:600;">${esc(p.name)}</div>
+          ${p.description ? `<div style="font-style:italic;font-size:10pt;">${esc(p.description)}</div>` : ''}
+          ${p.bullets?.length ? '<ul style="margin:2pt 0 0 18pt;">' + p.bullets.map(b => `<li>${esc(b)}</li>`).join('') + '</ul>' : ''}
+        </div>`).join('') : '';
+
+      const simpleList = (title, items) => {
+        if (!items?.length) return '';
+        return sectionHeaderHtml(title) + '<ul style="margin:0 0 0 18pt;">' + items.map(i => `<li>${esc(typeof i === 'string' ? i : (i.text || ''))}</li>`).join('') + '</ul>';
+      };
+
+      let sections = '';
+      sections += summaryHtml;
+      if (config.certsFirst) { sections += certHtml; sections += expHtml; }
+      else { sections += expHtml; }
+      sections += eduHtml;
+      if (!config.certsFirst) sections += certHtml;
+      sections += projHtml;
+      if (config.extraSections) {
+        sections += simpleList('Publications', data.publications);
+        sections += simpleList('Presentations', data.presentations);
+        sections += simpleList('Grants', data.grants);
+        sections += simpleList('Teaching', data.teaching);
+      }
+      sections += simpleList('Awards', data.awards);
+
+      return `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+<head>
+<meta charset="utf-8"/>
+<title>CV</title>
+<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
+<style>
+@page WordSection1 { size: 8.5in 11.0in; margin: 0.75in 0.75in 0.75in 0.75in; }
+div.WordSection1 { page: WordSection1; }
+body { font-family: ${fontFam}, Georgia, serif; font-size: 10.5pt; color: #1a1a1a; line-height: 1.4; }
+h1 { font-family: ${fontFam}, Georgia, serif; }
+ul { padding-left: 0; }
+li { margin-bottom: 2pt; }
+table { border-collapse: collapse; }
+</style>
+</head>
+<body><div class="WordSection1">
+${headerHtml}
+${sections}
+</div></body></html>`;
+    }
+
+    function downloadWord(data, templateId, creativeColor) {
+      const html = buildWordHTML(data, templateId, creativeColor);
+      const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeName = (data.name || 'cv').toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_-]/g, '');
+      a.download = `${safeName || 'cv'}.doc`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 500);
+    }
+
+    // ============================================================
+    // MAIN APP
+    // ============================================================
+    function CVBuilder() {
+      const [view, setView] = useState('empty'); // empty | parsing | edit
+      const [rawText, setRawText] = useState('');
+      const [data, setData] = useState(EMPTY_DATA);
+      const [selectedId, setSelectedId] = useState('corporate_a');
+      const [creativeColor, setCreativeColor] = useState('clay');
+      const [error, setError] = useState(null);
+      const [editOpen, setEditOpen] = useState(true);
+      const previewWrapRef = useRef(null);
+      const fileInputRef = useRef(null);
+      const [previewScale, setPreviewScale] = useState(0.7);
+      const [attachedFile, setAttachedFile] = useState(null);
+
+      // Responsive preview scaling
+      useEffect(() => {
+        const update = () => {
+          const wrap = previewWrapRef.current;
+          if (!wrap) return;
+          const available = wrap.clientWidth - 32;
+          const pageW = 8.5 * 96; // 816
+          const scale = Math.min(1, available / pageW);
+          setPreviewScale(scale);
+        };
+        update();
+        window.addEventListener('resize', update);
+        return () => window.removeEventListener('resize', update);
+      }, [view]);
+
+      const handleParse = async () => {
+        if (!attachedFile && !rawText.trim()) return;
+        setView('parsing');
+        setError(null);
+        try {
+          let parsed;
+          if (attachedFile?.kind === 'pdf') {
+            parsed = await parseCVFromPDF(attachedFile.base64);
+          } else if (attachedFile?.kind === 'image') {
+            parsed = await parseCVFromImage(attachedFile.base64, attachedFile.mediaType);
+          } else {
+            parsed = await parseCV(rawText);
+          }
+          setData(parsed);
+          setView('edit');
+        } catch (e) {
+          console.error(e);
+          setError(e.message || 'Parsing failed');
+          setData(EMPTY_DATA);
+          setView('edit'); // show edit panel with empty fields
+        }
+      };
+
+      const handleTrySample = () => {
+        setRawText(SAMPLE_CV);
+        setAttachedFile(null);
+      };
+
+      const handleReset = () => {
+        setView('empty');
+        setRawText('');
+        setData(EMPTY_DATA);
+        setError(null);
+        setAttachedFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      };
+
+      const fileToBase64 = (file) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = reader.result || '';
+          const idx = result.indexOf(',');
+          resolve(idx >= 0 ? result.slice(idx + 1) : result);
+        };
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+
+      const handleAttachClick = () => {
+        setError(null);
+        fileInputRef.current?.click();
+      };
+
+      const handleFilePick = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setError(null);
+        e.target.value = '';
+
+        const name = file.name.toLowerCase();
+        const ext = name.split('.').pop();
+
+        try {
+          if (ext === 'pdf') {
+            if (file.size > 25 * 1024 * 1024) throw new Error('PDF is too large (25MB max). Try compressing it or pasting the text.');
+            const base64 = await fileToBase64(file);
+            setAttachedFile({ name: file.name, kind: 'pdf', base64 });
+            setRawText('');
+          } else if (ext === 'docx') {
+            const arrayBuffer = await file.arrayBuffer();
+            const result = await window.mammoth.extractRawText({ arrayBuffer });
+            const extracted = (result.value || '').trim();
+            if (!extracted) throw new Error('Could not extract any text from this DOCX. Try saving as PDF instead.');
+            setRawText(extracted);
+            setAttachedFile(null);
+          } else if (ext === 'doc') {
+            throw new Error('Legacy .doc files aren\u2019t supported. Open in Word and save as .docx, or export as PDF.');
+          } else if (ext === 'txt' || ext === 'md' || ext === 'rtf') {
+            const text = await file.text();
+            const cleaned = ext === 'rtf'
+              ? text.replace(/\\[a-z]+\d*\s?|[{}]/g, '').trim()
+              : text.trim();
+            if (!cleaned) throw new Error('File appears to be empty.');
+            setRawText(cleaned);
+            setAttachedFile(null);
+          } else if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
+            if (file.size > 10 * 1024 * 1024) throw new Error('Image is too large (10MB max).');
+            const base64 = await fileToBase64(file);
+            const mediaType = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+            setAttachedFile({ name: file.name, kind: 'image', base64, mediaType });
+            setRawText('');
+          } else {
+            throw new Error(`Unsupported file type: .${ext}. Try PDF, DOCX, TXT, or an image.`);
+          }
+        } catch (err) {
+          setError(err.message || 'Could not read that file.');
+          setAttachedFile(null);
+        }
+      };
+
+      const handleRemoveAttachment = () => {
+        setAttachedFile(null);
+        setError(null);
+      };
+
+      const config = TEMPLATE_CONFIG[selectedId];
+
+      // ============================================================
+      // EMPTY STATE
+      // ============================================================
+      if (view === 'empty' || view === 'parsing') {
+        return (
+          <div className="min-h-screen bg-stone-50 font-sans" style={{ fontFamily: FONTS.inter }}>
+            <div className="max-w-3xl mx-auto px-6 py-12 md:py-20">
+              <div className="mb-8">
+                <div className="inline-flex items-center gap-2 px-3 py-1 bg-stone-900 text-stone-50 text-xs uppercase tracking-widest font-medium">
+                  <Sparkles size={12} /> CV Studio
+                </div>
+                <h1 className="mt-6 text-4xl md:text-5xl font-light tracking-tight text-stone-900" style={{ fontFamily: FONTS.garamond }}>
+                  Paste your CV.<br/>
+                  <span className="italic text-stone-600">Pick your template.</span>
+                </h1>
+                <p className="mt-4 text-stone-600 max-w-xl leading-relaxed">
+                  Twelve professionally designed, ATS-friendly templates across six industries.
+                  The aesthetic baseline: timeless, editorial, restrained. Export to PDF or Word.
+                </p>
+                <p className="mt-2 text-stone-500 text-sm max-w-xl">
+                  Already have a CV? Attach a PDF, Word doc, or photo to upgrade the design.
+                </p>
+              </div>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.docx,.doc,.txt,.md,.rtf,.png,.jpg,.jpeg,.webp,.gif,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,image/*"
+                onChange={handleFilePick}
+                className="hidden"
+                aria-hidden="true"
+              />
+
+              <div className="bg-white border border-stone-200 rounded-lg shadow-sm overflow-hidden">
+                {attachedFile && (
+                  <div className="flex items-center justify-between gap-3 px-5 py-3 bg-stone-900 text-stone-50 text-sm border-b border-stone-200">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText size={14} className="flex-shrink-0" />
+                      <span className="truncate">{attachedFile.name}</span>
+                      <span className="text-stone-400 text-xs uppercase tracking-wider flex-shrink-0">
+                        · {attachedFile.kind === 'pdf' ? 'PDF' : 'Image'} attached
+                      </span>
+                    </div>
+                    <button
+                      onClick={handleRemoveAttachment}
+                      disabled={view === 'parsing'}
+                      className="text-stone-300 hover:text-white transition-colors flex-shrink-0 disabled:opacity-40"
+                      aria-label="Remove attachment"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                )}
+                <textarea
+                  value={rawText}
+                  onChange={(e) => setRawText(e.target.value)}
+                  placeholder={
+                    attachedFile
+                      ? `Using attached file "${attachedFile.name}". Click Parse to extract.`
+                      : "Paste your CV here — any format. Plain text, copy from LinkedIn, an existing PDF, whatever. Or click Attach below to upload a file."
+                  }
+                  className="w-full h-72 p-5 text-sm leading-relaxed text-stone-800 placeholder:text-stone-400 focus:outline-none resize-none disabled:bg-stone-50 disabled:text-stone-400"
+                  disabled={view === 'parsing' || !!attachedFile}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 bg-stone-50 border-t border-stone-200">
+                  <div className="flex items-center gap-4">
+                    <button
+                      onClick={handleAttachClick}
+                      disabled={view === 'parsing'}
+                      className="text-sm text-stone-700 hover:text-stone-900 transition-colors disabled:opacity-40 flex items-center gap-1.5"
+                    >
+                      <Paperclip size={14} />
+                      {attachedFile ? 'Replace file' : 'Attach file'}
+                    </button>
+                    <button
+                      onClick={handleTrySample}
+                      disabled={view === 'parsing' || !!attachedFile}
+                      className="text-sm text-stone-600 hover:text-stone-900 transition-colors disabled:opacity-40"
+                    >
+                      Try with sample
+                    </button>
+                  </div>
+                  <button
+                    onClick={handleParse}
+                    disabled={view === 'parsing' || (!attachedFile && !rawText.trim())}
+                    className="px-5 py-2 bg-stone-900 text-white text-sm font-medium tracking-wide hover:bg-stone-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
+                  >
+                    {view === 'parsing' ? (
+                      <><Loader2 size={14} className="animate-spin" /> Parsing…</>
+                    ) : (
+                      <>Parse CV <ChevronRight size={14} /></>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <p className="mt-3 text-xs text-stone-500">
+                Supports PDF, DOCX, TXT and image files. Old .doc files: please save as .docx or PDF first.
+              </p>
+
+              {error && (
+                <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded flex items-start gap-2 text-sm text-amber-900">
+                  <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
+                  <div>{error}</div>
+                </div>
+              )}
+
+              <div className="mt-12 grid grid-cols-2 md:grid-cols-3 gap-3 opacity-70">
+                {CATEGORIES.map(c => (
+                  <div key={c.id} className="text-xs text-stone-500 uppercase tracking-wider">
+                    · {c.label}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      // ============================================================
+      // EDIT / PREVIEW VIEW
+      // ============================================================
+      return (
+        <div className="min-h-screen bg-stone-100 font-sans flex flex-col" style={{ fontFamily: FONTS.inter }}>
+          <div className="bg-white border-b border-stone-200 px-4 md:px-6 py-3 flex items-center justify-between sticky top-0 z-20">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={handleReset}
+                className="text-xs text-stone-500 hover:text-stone-900 transition-colors uppercase tracking-wider"
+              >
+                ← Start over
+              </button>
+              <div className="hidden md:block h-4 w-px bg-stone-300" />
+              <div className="hidden md:flex items-center gap-2 text-xs text-stone-500 uppercase tracking-wider">
+                <Sparkles size={12} /> CV Studio
+              </div>
+            </div>
+            {error && (
+              <div className="text-xs text-amber-700 flex items-center gap-1">
+                <AlertCircle size={12} /> {error}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white border-b border-stone-200 px-4 md:px-6 py-3 overflow-x-auto">
+            <div className="flex items-center gap-1 md:gap-2 min-w-max">
+              {CATEGORIES.map(cat => {
+                const isActiveCategory = cat.ids.includes(selectedId);
+                return (
+                  <div key={cat.id} className="flex items-center gap-1">
+                    <span className={`text-[10px] uppercase tracking-widest font-semibold mr-1 ${isActiveCategory ? 'text-stone-900' : 'text-stone-400'}`}>
+                      {cat.label}
+                    </span>
+                    {cat.ids.map(id => {
+                      const t = TEMPLATE_CONFIG[id];
+                      const active = selectedId === id;
+                      return (
+                        <button
+                          key={id}
+                          onClick={() => setSelectedId(id)}
+                          className={`relative px-2.5 py-1.5 text-xs rounded transition-all whitespace-nowrap ${
+                            active
+                              ? 'bg-stone-900 text-white'
+                              : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                          }`}
+                        >
+                          <span
+                            className="inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle"
+                            style={{ background: t.accent }}
+                          />
+                          {t.label}
+                        </button>
+                      );
+                    })}
+                    <div className="w-3" />
+                  </div>
+                );
+              })}
+              {config.allowColorToggle && (
+                <div className="flex items-center gap-1 pl-3 border-l border-stone-200">
+                  <Palette size={12} className="text-stone-400" />
+                  <button
+                    onClick={() => setCreativeColor('clay')}
+                    className={`px-2 py-1 text-xs rounded transition-colors ${creativeColor === 'clay' ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-600'}`}
+                  >
+                    <span className="inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle" style={{ background: ACCENTS.clay }} /> Clay
+                  </button>
+                  <button
+                    onClick={() => setCreativeColor('sage')}
+                    className={`px-2 py-1 text-xs rounded transition-colors ${creativeColor === 'sage' ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-600'}`}
+                  >
+                    <span className="inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle" style={{ background: ACCENTS.sage }} /> Sage
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+            <div className={`bg-white border-r border-stone-200 overflow-y-auto ${editOpen ? 'lg:w-[380px]' : 'lg:w-12'} transition-all`}>
+              <div className="sticky top-0 bg-white border-b border-stone-100 px-3 py-2 flex items-center justify-between z-10">
+                <button
+                  onClick={() => setEditOpen(!editOpen)}
+                  className="flex items-center gap-2 text-xs uppercase tracking-wider text-stone-700 font-semibold hover:text-stone-900 transition-colors"
+                >
+                  <Pencil size={12} />
+                  {editOpen && <span>Review & Edit</span>}
+                </button>
+              </div>
+              {editOpen && (
+                <div className="p-4">
+                  <EditPanel data={data} setData={setData} />
+                </div>
+              )}
+            </div>
+
+            <div ref={previewWrapRef} className="flex-1 overflow-auto p-4 md:p-8 bg-stone-200/50">
+              <div
+                style={{
+                  transform: `scale(${previewScale})`,
+                  transformOrigin: 'top center',
+                  width: `${8.5 * 96}px`,
+                  margin: '0 auto',
+                  height: `${11 * 96 * previewScale}px`,
+                }}
+              >
+                <div style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.08), 0 2px 6px rgba(0,0,0,0.04)' }}>
+                  <CVPreview data={data} templateId={selectedId} creativeColor={creativeColor} />
+                </div>
+              </div>
+              <div className="text-center text-xs text-stone-400 mt-3 uppercase tracking-wider">
+                {TEMPLATE_CONFIG[selectedId].label} · 8.5″ × 11″
+              </div>
+            </div>
+          </div>
+
+          <div className="fixed bottom-4 right-4 z-30 flex gap-2 bg-stone-900 rounded-lg shadow-2xl p-1.5">
+            <button
+              onClick={() => window.print()}
+              className="px-4 py-2.5 bg-stone-900 text-white text-sm font-medium hover:bg-stone-700 transition-colors flex items-center gap-2 rounded"
+              title="Print → Save as PDF"
+            >
+              <Printer size={14} /> PDF
+            </button>
+            <button
+              onClick={() => downloadWord(data, selectedId, creativeColor)}
+              className="px-4 py-2.5 bg-white text-stone-900 text-sm font-medium hover:bg-stone-100 transition-colors flex items-center gap-2 rounded"
+            >
+              <FileType2 size={14} /> Word
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    // Mount
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<CVBuilder />);
+  </script>
+</body>
+</html>
